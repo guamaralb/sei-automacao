@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, PropertyMock
 
 import pytest
 from selenium.common.exceptions import (
+    ElementClickInterceptedException,
     NoAlertPresentException,
     StaleElementReferenceException,
 )
@@ -118,6 +119,23 @@ def test_documento_com_conteudo(arvore_falsa):
     arvore_falsa.find_elements.return_value = [MagicMock()]
 
     arvore.selecionar_doc_arvore(arvore_falsa, numero_sei='123', timeout=0.1)
+
+
+def test_clique_interceptado_clica_via_javascript(arvore_falsa):
+    # Árvore longa: o clique nativo cai fora da área visível do frame
+    arvore_falsa.find_elements.return_value = [MagicMock()]
+    doc = arvore_falsa.find_element.return_value
+    doc.click.side_effect = ElementClickInterceptedException(
+        'element click intercepted: not clickable at point (179, -74)'
+    )
+
+    arvore.selecionar_doc_arvore(arvore_falsa, numero_sei='123', timeout=0.1)
+
+    chamadas = [c.args for c in arvore_falsa.execute_script.call_args_list]
+    assert any(
+        'arguments[0].click()' in args[0] and args[1] is doc
+        for args in chamadas
+    )
 
 
 class _ArvoreLenta:
