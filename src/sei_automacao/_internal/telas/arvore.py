@@ -4,6 +4,7 @@ import time
 
 from selenium import webdriver
 from selenium.common.exceptions import (
+    ElementClickInterceptedException,
     NoSuchElementException,
     StaleElementReferenceException,
     TimeoutException,
@@ -245,6 +246,25 @@ def _item_cancelado(item: WebElement) -> bool:
     return _motivo_cancelamento(link) is not None
 
 
+def _clicar_doc(driver: webdriver.Remote, doc_element: WebElement) -> None:
+    """Clica no documento da árvore (já no frame ``ifrArvore``). Em árvores
+    longas, o clique nativo às vezes cai fora da área visível do frame
+    (ex.: 'not clickable at point (179, -74)'): centraliza o link e clica
+    via JavaScript."""
+    try:
+        doc_element.click()
+    except ElementClickInterceptedException:
+        logger.debug(
+            'Clique no documento da árvore interceptado: centraliza e clica '
+            'via JavaScript'
+        )
+        driver.execute_script(
+            "arguments[0].scrollIntoView({block: 'center'}); "
+            'arguments[0].click();',
+            doc_element,
+        )
+
+
 def selecionar_doc_arvore(
     driver: webdriver.Remote,
     numero_sei: str | None = None,
@@ -289,7 +309,7 @@ def selecionar_doc_arvore(
         driver.switch_to.default_content()
         raise DocumentoCancelado(documento, motivo or None)
 
-    doc_element.click()
+    _clicar_doc(driver, doc_element)
 
     # Espera a página do documento clicado carregar e o iFrame do documento
     # em si. Sem ele (ex.: documento cancelado), DocumentoSemConteudo
