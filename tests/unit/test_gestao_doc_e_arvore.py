@@ -16,6 +16,7 @@ from sei_automacao._internal.telas import arvore, gestao_doc
 from sei_automacao.exceptions import (
     AcaoIndisponivel,
     AcaoNaoConcluida,
+    DocumentoCancelado,
     DocumentoSemConteudo,
     IframeNaoEncontrado,
 )
@@ -114,6 +115,26 @@ def test_documento_sem_conteudo(arvore_falsa):
     assert isinstance(erro.value, IframeNaoEncontrado)
 
 
+def test_documento_cancelado(arvore_falsa):
+    link = arvore_falsa.find_element.return_value
+    link.get_attribute.side_effect = lambda attr: (
+        'Documento Cancelado: Necessidade de revisar o documento'
+        if attr == 'title'
+        else None
+    )
+    link.text = 'PDF Utilização Tit. - 3692973 - SEI 123365680 (153140444)'
+
+    with pytest.raises(DocumentoCancelado) as erro:
+        arvore.selecionar_doc_arvore(arvore_falsa, numero_sei='153140444')
+
+    assert erro.value.motivo == 'Necessidade de revisar o documento'
+    assert '153140444' in erro.value.documento
+    # Não clica no documento cancelado
+    link.click.assert_not_called()
+    # Quem já tratava o documento sem conteúdo continua tratando
+    assert isinstance(erro.value, DocumentoSemConteudo)
+
+
 def test_documento_com_conteudo(arvore_falsa):
     arvore_falsa.find_elements.return_value = [MagicMock()]
 
@@ -159,3 +180,46 @@ def test_pasta_que_nao_abre(monkeypatch):
 
     with pytest.raises(AcaoNaoConcluida, match='inconsistente'):
         arvore.abrir_todas_pastas_arvore(driver, timeout=0.05)
+
+
+def _span(texto: str, title: str | None = None) -> MagicMock:
+    span = MagicMock(text=texto)
+    span.find_element.return_value.get_attribute.side_effect = lambda attr: (
+        title if attr == 'title' else None
+    )
+    return span
+
+
+def test_listar_documentos_marca_os_cancelados(monkeypatch):
+    monkeypatch.setattr(arvore, 'trocar_iframe', lambda *a, **k: None)
+    monkeypatch.setattr(arvore, 'abrir_todas_pastas_arvore', lambda *a, **k: 1)
+    monkeypatch.setattr(
+        arvore,
+        'espera_pastas_abrirem_e_retorna_elementos',
+        lambda *a, **k: [],
+    )
+    driver = MagicMock()
+    driver.find_elements.return_value = [
+        _span('2010.01.0000001/2026-01'),
+        _span('Memorando 7 (111)', 'Memorando'),
+        _span('IPSEMG/APIS-Utilização'),
+        _span('PDF Utilização (222)', 'Documento Cancelado: revisar'),
+        _span('IPSEMG/GEACS - Utilização'),
+    ]
+
+    docs = arvore.listar_documentos_arvore(driver)
+
+    assert docs == [
+        {
+            'numero_sei': '111',
+            'nome_arvore': 'Memorando 7',
+            'unidade': 'IPSEMG/APIS-Utilização',
+            'cancelado': False,
+        },
+        {
+            'numero_sei': '222',
+            'nome_arvore': 'PDF Utilização',
+            'unidade': 'IPSEMG/GEACS - Utilização',
+            'cancelado': True,
+        },
+    ]

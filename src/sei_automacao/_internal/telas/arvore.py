@@ -21,6 +21,7 @@ from sei_automacao._internal.espera import (
 from sei_automacao._internal.iframes import trocar_iframe
 from sei_automacao.exceptions import (
     AcaoNaoConcluida,
+    DocumentoCancelado,
     DocumentoNaoEncontrado,
     DocumentoSemConteudo,
     ElementoNaoEncontrado,
@@ -34,6 +35,8 @@ _TIMEOUT_MIN_PASTAS: float = 30
 
 _XPATH_ITENS_ARVORE = '//div[@class="infraArvore"]/a/span'
 _PADRAO_NUM_PROCESSO = r'\d{4}\.\d{2}\.\d{7}/\d{4}-\d{2}'
+# Documento cancelado: <a ... title="Documento Cancelado: <motivo>">
+_PREFIXO_CANCELADO = 'Documento Cancelado'
 
 
 def _xpath_pasta(img: str) -> str:
@@ -125,6 +128,9 @@ def listar_documentos_arvore(
     itens = itens[1:]
 
     textos = [item.text for item in itens]
+    # O documento cancelado tem o title "Documento Cancelado: <motivo>" no
+    # link (<a>) do item; o da unidade não importa
+    cancelados = [_item_cancelado(item) for item in itens[::2]]
 
     if len(textos) % 2 != 0:
         raise AcaoNaoConcluida(
@@ -134,7 +140,9 @@ def listar_documentos_arvore(
 
     arvore_list: list[dict] = []
 
-    for item_text_and_num, item_unidade in zip(textos[::2], textos[1::2]):
+    for item_text_and_num, item_unidade, cancelado in zip(
+        textos[::2], textos[1::2], cancelados, strict=True
+    ):
         try:
             item_text, item_num_com_parenteses = item_text_and_num.rsplit(
                 ' ', 1
@@ -148,6 +156,7 @@ def listar_documentos_arvore(
             'numero_sei': item_num,
             'nome_arvore': item_text,
             'unidade': item_unidade,
+            'cancelado': cancelado,
         })
 
     return arvore_list
@@ -216,6 +225,26 @@ def _tem_ifr_visualizacao(driver: webdriver.Remote) -> bool:
     )
 
 
+def _motivo_cancelamento(doc_element: WebElement) -> str | None:
+    """Se o link da árvore é de um documento cancelado (``title``
+    "Documento Cancelado: <motivo>"), o motivo (``''`` se não houver);
+    senão ``None``."""
+    titulo = str(doc_element.get_attribute('title') or '').strip()
+    if not titulo.lower().startswith(_PREFIXO_CANCELADO.lower()):
+        return None
+    return titulo[len(_PREFIXO_CANCELADO) :].lstrip(':').strip()
+
+
+def _item_cancelado(item: WebElement) -> bool:
+    """Se o ``<span>`` da árvore é de um documento cancelado (pelo ``title``
+    do link pai)."""
+    try:
+        link = item.find_element(By.XPATH, './parent::a')
+    except NoSuchElementException:
+        return False
+    return _motivo_cancelamento(link) is not None
+
+
 def selecionar_doc_arvore(
     driver: webdriver.Remote,
     numero_sei: str | None = None,
@@ -252,6 +281,13 @@ def selecionar_doc_arvore(
             f'Documento não encontrado (numero_sei={numero_sei!r}, '
             f'nome={nome!r})'
         )
+
+    # Documento cancelado não tem conteúdo: falha antes de clicar
+    motivo = _motivo_cancelamento(doc_element)
+    if motivo is not None:
+        documento = doc_element.text.strip()
+        driver.switch_to.default_content()
+        raise DocumentoCancelado(documento, motivo or None)
 
     doc_element.click()
 

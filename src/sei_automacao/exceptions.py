@@ -8,6 +8,7 @@ não quebrar quem já as trata assim.
 __all__ = [
     'AcaoIndisponivel',
     'AcaoNaoConcluida',
+    'DocumentoCancelado',
     'DocumentoNaoEncontrado',
     'DocumentoSemConteudo',
     'ElementoNaoEncontrado',
@@ -49,6 +50,22 @@ class DocumentoNaoEncontrado(ElementoNaoEncontrado):
 class DocumentoSemConteudo(IframeNaoEncontrado):
     """O documento foi aberto, mas não mostra conteúdo (sem o iframe
     ``ifrVisualizacao``), como o documento cancelado."""
+
+
+class DocumentoCancelado(DocumentoSemConteudo):
+    """O documento está cancelado na árvore (ícone de cancelado e
+    ``title`` "Documento Cancelado: <motivo>"), então não tem conteúdo.
+
+    Herda de :class:`DocumentoSemConteudo`: quem já tratava o documento
+    sem conteúdo continua tratando."""
+
+    def __init__(self, documento: str, motivo: str | None = None) -> None:
+        self.documento = documento
+        self.motivo = motivo
+        mensagem = f'Documento cancelado: {documento}'
+        if motivo:
+            mensagem += f' (motivo: {motivo})'
+        super().__init__(mensagem)
 
 
 class MarcadorNaoEncontrado(ElementoNaoEncontrado, ValueError):

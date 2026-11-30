@@ -41,7 +41,8 @@ except UnidadeSemAcessoException:
     print('Processo não está disponível nesta unidade')
 else:
     for doc in listar_documentos_arvore(driver):
-        print(doc['numero_sei'], doc['nome_arvore'], doc['unidade'])
+        # cancelado: True se o documento está cancelado na árvore
+        print(doc['numero_sei'], doc['nome_arvore'], doc['unidade'], doc['cancelado'])
 finally:
     driver.quit()
 ```

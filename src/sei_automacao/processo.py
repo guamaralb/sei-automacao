@@ -242,7 +242,10 @@ def listar_documentos_arvore(
 
     Returns:
         Uma lista, na ordem da árvore, de dicts com ``numero_sei``,
-        ``nome_arvore`` e ``unidade``.
+        ``nome_arvore``, ``unidade`` e ``cancelado`` (``True`` se o
+        documento está cancelado: ``title`` "Documento Cancelado: ..." no
+        link da árvore; ele não é clicável, ver
+        :func:`selecionar_doc_arvore`).
     """
     return _arvore.listar_documentos_arvore(driver, timeout=timeout)
 
@@ -259,6 +262,8 @@ def selecionar_doc_arvore(
 
     Raises:
         DocumentoNaoEncontrado: o documento não está na árvore.
+        DocumentoCancelado: o documento está cancelado (sem conteúdo).
+        DocumentoSemConteudo: o documento abriu, mas não tem conteúdo.
     """
     _arvore.selecionar_doc_arvore(
         driver, numero_sei=numero_sei, nome=nome, timeout=timeout

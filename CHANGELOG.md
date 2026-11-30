@@ -24,6 +24,12 @@ o projeto segue [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   `DocumentoSemConteudo` (documento sem o iframe do conteúdo, ex.: cancelado;
   subclasse de `IframeNaoEncontrado`).
 
+- `processo.listar_documentos_arvore`: cada documento tem a chave
+  `cancelado` (`True` se o link tem o `title` "Documento Cancelado: ...").
+- `processo.selecionar_doc_arvore` levanta `DocumentoCancelado` (subclasse
+  de `DocumentoSemConteudo`, com `documento` e `motivo`) antes de clicar no
+  documento cancelado.
+
 ### Alterado
 - Layout `src/`. Passos internos movidos para `sei_automacao._internal`
   (privado).
